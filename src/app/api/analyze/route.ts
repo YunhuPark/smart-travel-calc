@@ -85,7 +85,11 @@ export async function POST(req: Request) {
         }
     };
 
-    const FALLBACK_MODELS = ['gemini-2.5-flash'];
+    // Gemini 2.5 Flash was retired for new projects (404), so the default is the
+    // current lite model and GEMINI_MODEL overrides it without a code change.
+    const FALLBACK_MODELS = Array.from(new Set(
+      [process.env.GEMINI_MODEL, 'gemini-3.5-flash-lite'].filter((model): model is string => Boolean(model)),
+    ));
     let result;
     let lastError: any;
     const release = await acquirePaidAi(req, FALLBACK_MODELS.length);

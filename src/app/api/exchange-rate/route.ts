@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   try {
     release = await acquirePaidAi(req);
     const model = genAI.getGenerativeModel({
-      model: 'gemini-2.5-flash',
+      model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
       tools: [{ googleSearch: {} } as any],
       generationConfig: { maxOutputTokens: 512 },
     });

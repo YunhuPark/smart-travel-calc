@@ -11,7 +11,8 @@ Configure these **server-only** environment variables in the deployment secrets 
 | `AI_REDIS_REST_URL` | HTTPS Redis REST endpoint supporting JSON-array commands and `EVAL` (for example a dedicated Upstash Redis database) |
 | `AI_REDIS_REST_TOKEN` | Server-side Redis credential with EVAL, GET, INCRBY, INCR, EXPIRE, ZREMRANGEBYSCORE, ZCARD, ZADD, ZREM permissions |
 | `AI_BUDGET_NAMESPACE` | Same 1–64 character letters/digits/underscore/hyphen namespace for every replica and route sharing the provider quota |
-| `AI_DAILY_CALL_LIMIT` | Integer 1–1000, default 100 provider attempts per UTC day |
+| `AI_DAILY_CALL_LIMIT` | Integer 1–1000, default 100 provider attempts per UTC day; production runs 20 to match the free-tier per-model limit |
+| `GEMINI_MODEL` | Optional model override; default `gemini-3.5-flash-lite`. `gemini-2.5-flash` is no longer available to new projects (404), so do not pin it |
 
 Never prefix any of these values with `NEXT_PUBLIC_`. Generate the operator code locally, store it as a server secret, and provide it privately to trusted operators. Use HTTPS and the same origin for frontend and API. A reverse proxy should reject excessive request bodies before forwarding them too.
 
@@ -40,7 +41,7 @@ The Python tests execute the production Lua in an embedded Lua engine with share
 Set the server-only `AI_PUBLIC_MODE=true` to let anyone use the AI routes without an access
 code: the web page and already-shipped app builds send no `Authorization` header, so the
 routes treat a missing/empty bearer token as an anonymous caller. Protection then rests on
-the shared Redis budget only — `AI_DAILY_CALL_LIMIT` provider attempts per UTC day (60 in
+the shared Redis budget only — `AI_DAILY_CALL_LIMIT` provider attempts per UTC day (20 in
 production), 10 requests per minute and 2 concurrent requests per namespace — so keep Redis
 and `AI_BUDGET_NAMESPACE` configured; without them the routes still fail closed with 503.
 `AI_ACCESS_TOKEN` becomes optional in this mode: if it is set and a caller does send a code,
