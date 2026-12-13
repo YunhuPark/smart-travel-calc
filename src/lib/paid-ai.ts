@@ -17,10 +17,19 @@ redis.call('INCR', KEYS[2]); redis.call('EXPIRE', KEYS[2], 120)
 redis.call('ZADD', KEYS[3], now + 120000, ARGV[2]); redis.call('EXPIRE', KEYS[3], 180)
 return 1`;
 
+// AI_PUBLIC_MODE=true opens these routes to anonymous callers (web visitors and
+// shipped app builds that send no token). The shared Redis budget below is then
+// the only guard. A supplied operator code is still checked when one is configured.
 function authenticate(request: Request) {
   const expected = process.env.AI_ACCESS_TOKEN;
-  if (!expected || expected.length < 32) throw new PaidAiError(503, 'Paid AI is not enabled');
-  const actual = request.headers.get('authorization') || '';
+  const publicMode = process.env.AI_PUBLIC_MODE === 'true';
+  const actual = (request.headers.get('authorization') || '').trim();
+  const supplied = actual.replace(/^Bearer\s+/i, '').trim();
+  if (publicMode && !supplied) return;
+  if (!expected || expected.length < 32) {
+    if (publicMode) return;
+    throw new PaidAiError(503, 'Paid AI is not enabled');
+  }
   const digest = (s: string) => createHash('sha256').update(s).digest();
   if (!timingSafeEqual(digest(actual), digest(`Bearer ${expected}`))) {
     throw new PaidAiError(401, 'AI access token required');
@@ -56,8 +65,10 @@ export async function acquirePaidAi(request: Request, attempts = 1): Promise<() 
   if (!Number.isInteger(attempts) || attempts < 1 || attempts > 3) {
     throw new PaidAiError(503, 'Invalid provider attempt budget');
   }
-  const url = process.env.AI_REDIS_REST_URL;
-  const token = process.env.AI_REDIS_REST_TOKEN;
+  // The Vercel/Upstash integration injects TRAVELDUTCH_*_KV_REST_API_* names, so the
+  // project-specific pair is accepted as a fallback for the generic AI_REDIS_* pair.
+  const url = process.env.AI_REDIS_REST_URL || process.env.TRAVELDUTCH_REDIS_KV_REST_API_URL;
+  const token = process.env.AI_REDIS_REST_TOKEN || process.env.TRAVELDUTCH_REDIS_KV_REST_API_TOKEN;
   const namespace = process.env.AI_BUDGET_NAMESPACE;
   if (!url?.startsWith('https://') || !token || !namespace || !/^[\w-]{1,64}$/.test(namespace)) {
     throw new PaidAiError(503, 'Shared AI budget is not configured');
