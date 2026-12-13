@@ -35,6 +35,20 @@ npm run build
 The Python tests execute the production Lua in an embedded Lua engine with shared Redis semantics, including concurrent independent clients; they do not certify a particular hosted Redis service. Before enabling paid AI, test EVAL compatibility against your own isolated Redis database with synthetic requests. Never use live paid requests for regression testing.
 
 
+## Public mode (`AI_PUBLIC_MODE=true`)
+
+Set the server-only `AI_PUBLIC_MODE=true` to let anyone use the AI routes without an access
+code: the web page and already-shipped app builds send no `Authorization` header, so the
+routes treat a missing/empty bearer token as an anonymous caller. Protection then rests on
+the shared Redis budget only — `AI_DAILY_CALL_LIMIT` provider attempts per UTC day (60 in
+production), 10 requests per minute and 2 concurrent requests per namespace — so keep Redis
+and `AI_BUDGET_NAMESPACE` configured; without them the routes still fail closed with 503.
+`AI_ACCESS_TOKEN` becomes optional in this mode: if it is set and a caller does send a code,
+that code is still verified and a wrong one gets 401. Leave `AI_PUBLIC_MODE` unset (or
+`false`) for the operator-only behaviour described above. The Redis REST URL/token may be
+supplied as `AI_REDIS_REST_URL`/`AI_REDIS_REST_TOKEN` or as the Vercel/Upstash integration
+names `TRAVELDUTCH_REDIS_KV_REST_API_URL`/`TRAVELDUTCH_REDIS_KV_REST_API_TOKEN`.
+
 ## Operator emergency switch
 
 Set the server-only `PAID_AI_ENABLED=false` in production and preview to stop paid

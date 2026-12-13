@@ -5,8 +5,8 @@ import { setAiAccessToken } from '../lib/ai-session';
 export function AiAccessPanel() {
   const [token, setToken] = useState('');
   return <details className="p-3 rounded-xl border text-sm">
-    <summary>AI 이용 권한</summary>
-    <label className="block mt-2">운영자에게 받은 이용 코드
+    <summary>AI 이용 권한 (운영자용)</summary>
+    <label className="block mt-2">운영자용 이용 코드
       <input type="password" autoComplete="off" value={token} aria-label="AI 이용 코드"
         className="block w-full p-2 border rounded text-black" onChange={event => {
           setToken(event.target.value);
