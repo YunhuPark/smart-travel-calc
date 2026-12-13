@@ -1,4 +1,5 @@
 import { acquirePaidAi, PaidAiError } from '../../../lib/paid-ai';
+import { corsHeaders } from '../../../lib/cors';
 import { NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
@@ -8,28 +9,25 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 let cache: { rates: Record<string, number>; fetchedAt: number } | null = null;
 const CACHE_TTL = 30 * 60 * 1000;
 
-const CORS = {};
-
-export async function OPTIONS() {
-  return new NextResponse(null, {
-    status: 200,
-    headers: { ...CORS, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' },
-  });
+export async function OPTIONS(req: Request) {
+  return new NextResponse(null, { status: 200, headers: corsHeaders(req) });
 }
 
 export async function POST(req: Request) {
+  const cors = corsHeaders(req);
+
   // 공개 모드에서는 예산 보호를 위해 기본 폴백을 쓴다: Gemini 환율 호출은 실패해도
   // 예산 예약을 차감하고, 무료 소스(er-api)가 이미 전 통화를 돌려준다. 운영자가
   // 그라운딩 지원 모델을 GEMINI_RATE_MODEL로 지정했을 때만 Gemini 경로를 탄다.
   const paidModel = process.env.GEMINI_RATE_MODEL;
   if (!paidModel || !process.env.GEMINI_API_KEY || process.env.PAID_AI_ENABLED === 'false') {
-    try { return await freeRates(); } catch {
-      return NextResponse.json({ error: '환율 정보를 불러올 수 없습니다.' }, { status: 503 });
+    try { return await freeRates(cors); } catch {
+      return NextResponse.json({ error: '환율 정보를 불러올 수 없습니다.' }, { status: 503, headers: cors });
     }
   }
 
   if (cache && Date.now() - cache.fetchedAt < CACHE_TTL) {
-    return NextResponse.json({ rates: cache.rates, source: 'cache', fetchedAt: cache.fetchedAt }, { headers: CORS });
+    return NextResponse.json({ rates: cache.rates, source: 'cache', fetchedAt: cache.fetchedAt }, { headers: cors });
   }
 
   let release: (() => Promise<void>) | undefined;
@@ -54,22 +52,22 @@ export async function POST(req: Request) {
     const rates: Record<string, number> = JSON.parse(jsonMatch[0]);
     cache = { rates, fetchedAt: Date.now() };
 
-    return NextResponse.json({ rates, source: 'live', fetchedAt: cache.fetchedAt }, { headers: CORS });
+    return NextResponse.json({ rates, source: 'live', fetchedAt: cache.fetchedAt }, { headers: cors });
   } catch (e: any) {
-    if (e instanceof PaidAiError) return NextResponse.json({ error: e.message }, { status: e.status });
+    if (e instanceof PaidAiError) return NextResponse.json({ error: e.message }, { status: e.status, headers: cors });
     if (cache) {
-      return NextResponse.json({ rates: cache.rates, source: 'stale', fetchedAt: cache.fetchedAt }, { headers: CORS });
+      return NextResponse.json({ rates: cache.rates, source: 'stale', fetchedAt: cache.fetchedAt }, { headers: cors });
     }
     try {
-      return await freeRates();
+      return await freeRates(cors);
     } catch {
-      return NextResponse.json({ error: e.message }, { status: 500, headers: CORS });
+      return NextResponse.json({ error: e.message }, { status: 500, headers: cors });
     }
   } finally { await release?.(); }
 }
 
 // Non-AI currency conversion remains available when paid AI is disabled.
-async function freeRates() {
+async function freeRates(cors: Record<string, string>) {
   const res = await fetch('https://open.er-api.com/v6/latest/KRW', { signal: AbortSignal.timeout(5000) });
   if (!res.ok) throw new Error('Rates service unavailable');
   const data = await res.json();
@@ -82,5 +80,5 @@ async function freeRates() {
   }
   if (!Object.keys(converted).length) throw new Error('Empty rates');
   cache = { rates: converted, fetchedAt: Date.now() };
-  return NextResponse.json({ rates: converted, source: 'fallback', fetchedAt: cache.fetchedAt });
+  return NextResponse.json({ rates: converted, source: 'fallback', fetchedAt: cache.fetchedAt }, { headers: cors });
 }

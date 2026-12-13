@@ -1,27 +1,22 @@
 import { acquirePaidAi, readPaidJson, PaidAiError } from '../../../lib/paid-ai';
+import { corsHeaders } from '../../../lib/cors';
 import { NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 
 export async function OPTIONS(req: Request) {
-  return new NextResponse(null, {
-    status: 200,
-    headers: {
-
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    },
-  });
+  return new NextResponse(null, { status: 200, headers: corsHeaders(req) });
 }
 
 export async function POST(req: Request) {
+  const cors = corsHeaders(req);
   try {
     if (process.env.PAID_AI_ENABLED === 'false') {
-      return NextResponse.json({ error: '현재 영수증 AI 분석을 사용할 수 없습니다.' }, { status: 503 });
+      return NextResponse.json({ error: '현재 영수증 AI 분석을 사용할 수 없습니다.' }, { status: 503, headers: cors });
     }
     if (!process.env.GEMINI_API_KEY) {
-      return NextResponse.json({ error: 'Gemini API 키가 설정되지 않았습니다.' }, { status: 500 });
+      return NextResponse.json({ error: 'Gemini API 키가 설정되지 않았습니다.' }, { status: 500, headers: cors });
     }
 
     const body = await readPaidJson(req, 2800000);
@@ -30,10 +25,10 @@ export async function POST(req: Request) {
     if ((text !== undefined && (typeof text !== 'string' || text.length > 8000)) ||
         (image !== undefined && (typeof image !== 'string' || image.length > 2700000 ||
           !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)))) {
-      return NextResponse.json({ error: 'Invalid or oversized receipt' }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid or oversized receipt' }, { status: 400, headers: cors });
     }
     if (!text && !image) {
-      return NextResponse.json({ error: '분석할 텍스트나 영수증 이미지를 제공해주세요.' }, { status: 400 });
+      return NextResponse.json({ error: '분석할 텍스트나 영수증 이미지를 제공해주세요.' }, { status: 400, headers: cors });
     }
 
     let prompt = `
@@ -128,12 +123,10 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json({ data: parsedData }, {
-      headers: {
-
-      }
+      headers: cors,
     });
   } catch (error: any) {
-    if (error instanceof PaidAiError) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof PaidAiError) return NextResponse.json({ error: error.message }, { status: error.status, headers: cors });
     console.error('Error analyzing:', error);
 
     // 유저 친화적인 에러 메시지로 변환
@@ -146,9 +139,7 @@ export async function POST(req: Request) {
       { error: errorMsg },
       {
         status: 500,
-        headers: {
-
-        }
+        headers: cors,
       }
     );
   }
