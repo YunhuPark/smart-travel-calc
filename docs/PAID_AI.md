@@ -54,6 +54,18 @@ set, so public traffic cannot spend the daily budget on failing rate lookups. Th
 supplied as `AI_REDIS_REST_URL`/`AI_REDIS_REST_TOKEN` or as the Vercel/Upstash integration
 names `TRAVELDUTCH_REDIS_KV_REST_API_URL`/`TRAVELDUTCH_REDIS_KV_REST_API_TOKEN`.
 
+## App (WebView) CORS
+
+The Play Store Capacitor build (`com.yunhu.traveldutch`) calls these routes from a WebView
+origin, `https://localhost` on Android and `capacitor://localhost` on iOS. `src/lib/cors.ts`
+holds the only allowed origins (the two WebView origins, `http://localhost`,
+`http://localhost:3000` and `https://smart-travel-calc.vercel.app`) and echoes a matching
+`Origin` back in `Access-Control-Allow-Origin` with `Vary: Origin`. There is no wildcard, so
+other websites stay blocked, and authentication, budget reservation and payload limits are
+unchanged. The same headers are added to preflight and to every POST response, including
+4xx/5xx, so the app can read an error message instead of failing as a CORS error. To allow
+another origin, edit that list only.
+
 ## Operator emergency switch
 
 Set the server-only `PAID_AI_ENABLED=false` in production and preview to stop paid
