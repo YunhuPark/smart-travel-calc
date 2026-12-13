@@ -35,23 +35,24 @@ test('public mode analyzes a receipt for a token-less request through the Upstas
   assert.equal(commands[0].authorization, 'Bearer synthetic-redis');
 });
 
-test('public mode keeps live currency rates reachable without an operator code', async () => {
+test('public mode serves free currency rates without an operator code or a paid call', async () => {
   let providerCalls = 0;
   class Provider {
     getGenerativeModel() {
-      return { generateContent: async () => {
-        providerCalls++;
-        return { response: { text: () => '{"USD":1300,"JPY":9.8}' } };
-      } };
+      providerCalls++;
+      throw new Error('currency fallback must not call Gemini');
     }
   }
-  const route = load(exchangeRatePath, publicEnv, Provider, async () => Response.json({ result: 1 }));
+  const route = load(exchangeRatePath, publicEnv, Provider, async (url) => {
+    assert.equal(url, 'https://open.er-api.com/v6/latest/KRW');
+    return Response.json({ rates: { KRW: 1, USD: 0.001, JPY: 0.1 } });
+  });
   const result = await route.POST(new Request('https://example.test/api/exchange-rate', { method: 'POST' }));
   assert.equal(result.status, 200);
   const data = await result.json();
-  assert.equal(data.source, 'live');
-  assert.equal(data.rates.USD, 1300);
-  assert.equal(providerCalls, 1);
+  assert.equal(data.source, 'fallback');
+  assert.equal(data.rates.USD, 1000);
+  assert.equal(providerCalls, 0);
 });
 
 test('without AI_PUBLIC_MODE a token-less request is still rejected with 401', async () => {

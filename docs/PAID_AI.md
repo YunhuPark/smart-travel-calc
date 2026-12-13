@@ -12,7 +12,8 @@ Configure these **server-only** environment variables in the deployment secrets 
 | `AI_REDIS_REST_TOKEN` | Server-side Redis credential with EVAL, GET, INCRBY, INCR, EXPIRE, ZREMRANGEBYSCORE, ZCARD, ZADD, ZREM permissions |
 | `AI_BUDGET_NAMESPACE` | Same 1–64 character letters/digits/underscore/hyphen namespace for every replica and route sharing the provider quota |
 | `AI_DAILY_CALL_LIMIT` | Integer 1–1000, default 100 provider attempts per UTC day; production runs 20 to match the free-tier per-model limit |
-| `GEMINI_MODEL` | Optional model override; default `gemini-3.5-flash-lite`. `gemini-2.5-flash` is no longer available to new projects (404), so do not pin it |
+| `GEMINI_MODEL` | Optional model override for receipt analysis; default `gemini-3.5-flash-lite`. `gemini-2.5-flash` is no longer available to new projects (404), so do not pin it |
+| `GEMINI_RATE_MODEL` | Optional. When set, the currency route calls Gemini Search grounding with this model; when unset it serves the free er-api rates only (the public-mode default, so a failing paid call cannot drain the daily budget) |
 
 Never prefix any of these values with `NEXT_PUBLIC_`. Generate the operator code locally, store it as a server secret, and provide it privately to trusted operators. Use HTTPS and the same origin for frontend and API. A reverse proxy should reject excessive request bodies before forwarding them too.
 
@@ -45,8 +46,11 @@ the shared Redis budget only — `AI_DAILY_CALL_LIMIT` provider attempts per UTC
 production), 10 requests per minute and 2 concurrent requests per namespace — so keep Redis
 and `AI_BUDGET_NAMESPACE` configured; without them the routes still fail closed with 503.
 `AI_ACCESS_TOKEN` becomes optional in this mode: if it is set and a caller does send a code,
-that code is still verified and a wrong one gets 401. Leave `AI_PUBLIC_MODE` unset (or
-`false`) for the operator-only behaviour described above. The Redis REST URL/token may be
+that code is still verified and a wrong one gets 401. While it is unset there is nothing to
+compare a supplied code against, so any `Authorization` header is ignored and no request can
+receive 401. Leave `AI_PUBLIC_MODE` unset (or `false`) for the operator-only behaviour
+described above. Currency rates stay on the free er-api source unless `GEMINI_RATE_MODEL` is
+set, so public traffic cannot spend the daily budget on failing rate lookups. The Redis REST URL/token may be
 supplied as `AI_REDIS_REST_URL`/`AI_REDIS_REST_TOKEN` or as the Vercel/Upstash integration
 names `TRAVELDUTCH_REDIS_KV_REST_API_URL`/`TRAVELDUTCH_REDIS_KV_REST_API_TOKEN`.
 

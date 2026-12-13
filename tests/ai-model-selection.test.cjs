@@ -58,14 +58,34 @@ test('a single configured model reserves one provider attempt against the daily 
   assert.equal(commands[0][9], 20);
 });
 
-test('live currency rates use the same configurable model name', async () => {
-  const byDefault = recordingProvider({ response: { text: () => '{"USD":1300}' } });
-  const defaultRoute = load(exchangeRatePath, env, byDefault.Provider, transport());
-  assert.equal((await defaultRoute.POST(new Request('https://example.test/api/exchange-rate', { method: 'POST' }))).status, 200);
-  assert.deepEqual(byDefault.models, ['gemini-3.5-flash-lite']);
+test('currency rates stay on the free source until GEMINI_RATE_MODEL names a model', async () => {
+  const freeProvider = recordingProvider({ response: { text: () => '{"USD":1300}' } });
+  const freeCommands = [];
+  const freeRoute = load(exchangeRatePath, env, freeProvider.Provider, async (url, options) => {
+    if (options && options.body) {
+      freeCommands.push(JSON.parse(options.body));
+      return Response.json({ result: 1 });
+    }
+    assert.equal(url, 'https://open.er-api.com/v6/latest/KRW');
+    return Response.json({ rates: { KRW: 1, USD: 0.001 } });
+  });
+  const freeResult = await freeRoute.POST(new Request('https://example.test/api/exchange-rate', { method: 'POST' }));
+  assert.equal(freeResult.status, 200);
+  const freeData = await freeResult.json();
+  assert.equal(freeData.source, 'fallback');
+  assert.equal(freeData.rates.USD, 1000);
+  assert.deepEqual(freeProvider.models, []);
+  assert.deepEqual(freeCommands, [], 'fallback must not reserve any paid budget');
 
-  const overridden = recordingProvider({ response: { text: () => '{"USD":1300}' } });
-  const overrideRoute = load(exchangeRatePath, { ...env, GEMINI_MODEL: 'gemini-3.5-flash' }, overridden.Provider, transport());
-  assert.equal((await overrideRoute.POST(new Request('https://example.test/api/exchange-rate', { method: 'POST' }))).status, 200);
-  assert.deepEqual(overridden.models, ['gemini-3.5-flash']);
+  const paidProvider = recordingProvider({ response: { text: () => '{"USD":1300}' } });
+  const paidRoute = load(exchangeRatePath, { ...env, GEMINI_RATE_MODEL: 'gemini-3.5-flash' }, paidProvider.Provider, async (url, options) => {
+    if (options && options.body) return Response.json({ result: 1 });
+    throw new Error(`free source must only be a fallback here: ${url}`);
+  });
+  const paidResult = await paidRoute.POST(new Request('https://example.test/api/exchange-rate', { method: 'POST' }));
+  assert.equal(paidResult.status, 200);
+  const paidData = await paidResult.json();
+  assert.equal(paidData.source, 'live');
+  assert.equal(paidData.rates.USD, 1300);
+  assert.deepEqual(paidProvider.models, ['gemini-3.5-flash']);
 });

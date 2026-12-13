@@ -18,7 +18,11 @@ export async function OPTIONS() {
 }
 
 export async function POST(req: Request) {
-  if (!process.env.GEMINI_API_KEY || process.env.PAID_AI_ENABLED === 'false') {
+  // 공개 모드에서는 예산 보호를 위해 기본 폴백을 쓴다: Gemini 환율 호출은 실패해도
+  // 예산 예약을 차감하고, 무료 소스(er-api)가 이미 전 통화를 돌려준다. 운영자가
+  // 그라운딩 지원 모델을 GEMINI_RATE_MODEL로 지정했을 때만 Gemini 경로를 탄다.
+  const paidModel = process.env.GEMINI_RATE_MODEL;
+  if (!paidModel || !process.env.GEMINI_API_KEY || process.env.PAID_AI_ENABLED === 'false') {
     try { return await freeRates(); } catch {
       return NextResponse.json({ error: '환율 정보를 불러올 수 없습니다.' }, { status: 503 });
     }
@@ -32,7 +36,7 @@ export async function POST(req: Request) {
   try {
     release = await acquirePaidAi(req);
     const model = genAI.getGenerativeModel({
-      model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+      model: paidModel,
       tools: [{ googleSearch: {} } as any],
       generationConfig: { maxOutputTokens: 512 },
     });

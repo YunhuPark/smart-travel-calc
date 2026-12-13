@@ -15,6 +15,7 @@ for (const endpoint of ['analyze', 'exchange-rate']) {
     } }; } }
     const route = load(path.resolve(__dirname, `../src/app/api/${endpoint}/route.ts`), {
       GEMINI_API_KEY: 'synthetic-key', AI_ACCESS_TOKEN: 'a'.repeat(32),
+      GEMINI_RATE_MODEL: 'gemini-3.5-flash',
     }, Provider);
     const result = await route.POST(new Request(`https://example.test/api/${endpoint}`, {
       method: 'POST', body: JSON.stringify({ text: 'synthetic receipt 100 KRW' }),
