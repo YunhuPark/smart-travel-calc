@@ -1,11 +1,13 @@
-# ✈️ Smart Travel Calc (스마트 여행 정산)
+# ✈️ 여행더치 (Smart Travel Calc)
+
+**[Google Play에서 받기](https://play.google.com/store/apps/details?id=com.yunhu.traveldutch)**
 
 AI 기반의 모바일 퍼스트 여행 정산 및 가계부 웹 애플리케이션입니다. 
 친구들과 여행 중 카카오톡에 대충 적은 메모나, 식당에서 받은 **영수증 사진**을 업로드하기만 하면 AI(Gemini)가 자동으로 지출 내역, 화폐 단위, 카테고리를 찰떡같이 분류하여 한눈에 보기 좋게 정리해 줍니다. 
 
-https://github.com/user-attachments/assets/76fb42dd-0320-4d5e-a3ad-337d4c3f46ac
+<p align="center"><img src="docs/demo.webp" alt="여행 메모를 붙여넣으면 AI가 지출로 정리하고 1인당 금액을 계산하는 화면" width="800"></p>
 
-<p align="center"><sub>1/3 정산 내역 → 2/3 더치페이 계산기(1/N) → 3/3 카테고리 통계 (예시 정산으로 녹화한 모바일 화면, 28초)</sub></p>
+<p align="center"><sub>1/3 여행 메모 붙여넣기 → 2/3 AI가 지출로 정리하고 원화로 변환 → 3/3 인원수로 나눈 1인당 금액 (예시 메모로 실행한 실제 앱 화면)</sub></p>
 
 ## ✨ 주요 기능
 *   **AI 텍스트 분석:** "오사카 라멘 800엔, 숙소 5만원" 같이 문장으로 적은 메모도 정확하게 인식하여 정산 리스트에 추가합니다.
@@ -20,7 +22,7 @@ https://github.com/user-attachments/assets/76fb42dd-0320-4d5e-a3ad-337d4c3f46ac
 *   **Framework:** Next.js 16 (App Router)
 *   **Language:** TypeScript
 *   **Styling:** Tailwind CSS
-*   **AI API:** Google Gemini API (`gemini-2.5-flash` 메인 / `gemini-2.0-flash` 서버 폭주 시 자동 우회)
+*   **AI API:** Google Gemini API (기본 `gemini-3.5-flash-lite`, `GEMINI_MODEL` 환경변수로 변경)
 *   **Data Visualization:** Recharts
 *   **Icons:** Lucide React
 *   **Deployment:** Vercel
