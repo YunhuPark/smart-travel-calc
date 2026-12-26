@@ -1,7 +1,7 @@
 import { acquirePaidAi, PaidAiError } from '../../../lib/paid-ai';
 import { corsHeaders } from '../../../lib/cors';
 import { NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenerativeAI, type Tool } from '@google/generative-ai';
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 
@@ -35,7 +35,8 @@ export async function POST(req: Request) {
     release = await acquirePaidAi(req);
     const model = genAI.getGenerativeModel({
       model: paidModel,
-      tools: [{ googleSearch: {} } as any],
+      // SDK 타입에는 아직 googleSearch 도구가 없다
+      tools: [{ googleSearch: {} } as unknown as Tool],
       generationConfig: { maxOutputTokens: 512 },
     });
 
@@ -53,7 +54,7 @@ export async function POST(req: Request) {
     cache = { rates, fetchedAt: Date.now() };
 
     return NextResponse.json({ rates, source: 'live', fetchedAt: cache.fetchedAt }, { headers: cors });
-  } catch (e: any) {
+  } catch (e) {
     if (e instanceof PaidAiError) return NextResponse.json({ error: e.message }, { status: e.status, headers: cors });
     if (cache) {
       return NextResponse.json({ rates: cache.rates, source: 'stale', fetchedAt: cache.fetchedAt }, { headers: cors });
@@ -61,7 +62,7 @@ export async function POST(req: Request) {
     try {
       return await freeRates(cors);
     } catch {
-      return NextResponse.json({ error: e.message }, { status: 500, headers: cors });
+      return NextResponse.json({ error: e instanceof Error ? e.message : '환율 정보를 불러올 수 없습니다.' }, { status: 500, headers: cors });
     }
   } finally { await release?.(); }
 }

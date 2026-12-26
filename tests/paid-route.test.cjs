@@ -1,8 +1,5 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const ts = require('typescript');
-const vm = require('node:vm');
-const fs = require('node:fs');
 const path = require('node:path');
 
 const { load } = require('./load.cjs');

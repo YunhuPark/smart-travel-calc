@@ -86,7 +86,7 @@ export async function POST(req: Request) {
       [process.env.GEMINI_MODEL, 'gemini-3.5-flash-lite'].filter((model): model is string => Boolean(model)),
     ));
     let result;
-    let lastError: any;
+    let lastError: unknown;
     const release = await acquirePaidAi(req, FALLBACK_MODELS.length);
     try {
     for (const modelName of FALLBACK_MODELS) {
@@ -94,8 +94,9 @@ export async function POST(req: Request) {
             console.log(`${modelName} 모델로 분석 시도 중...`);
             result = await generate(modelName);
             break;
-        } catch (e: any) {
-            const isRetryable = e.message && (e.message.includes('429') || e.message.includes('428') || e.message.includes('503'));
+        } catch (e) {
+            const message = e instanceof Error ? e.message : '';
+            const isRetryable = ['429', '428', '503'].some((status) => message.includes(status));
             if (isRetryable) {
                 console.warn(`${modelName} 과부하/한도 초과. 다음 모델로 전환...`);
                 lastError = e;
@@ -117,21 +118,20 @@ export async function POST(req: Request) {
     let parsedData = [];
     try {
       parsedData = JSON.parse(cleanedText);
-    } catch(e) {
-
+    } catch {
       throw new Error("AI 응답을 처리할 수 없습니다.");
     }
 
     return NextResponse.json({ data: parsedData }, {
       headers: cors,
     });
-  } catch (error: any) {
+  } catch (error) {
     if (error instanceof PaidAiError) return NextResponse.json({ error: error.message }, { status: error.status, headers: cors });
     console.error('Error analyzing:', error);
 
     // 유저 친화적인 에러 메시지로 변환
     let errorMsg = '분석 중 오류가 발생했습니다.';
-    if (error.message && error.message.includes('503')) {
+    if (error instanceof Error && error.message.includes('503')) {
       errorMsg = '현재 구글 AI 서버에 접속자가 많아 지연되고 있습니다. 잠시 후 다시 시도해주세요.';
     }
 

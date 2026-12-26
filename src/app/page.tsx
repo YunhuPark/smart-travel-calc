@@ -2,7 +2,8 @@
 import { aiHeaders } from '../lib/ai-session';
 import { AiAccessPanel } from '../components/AiAccessPanel';
 
-import { useState, useRef, useMemo, useEffect, Suspense } from "react";
+import { useState, useRef, useMemo, useEffect } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Plane, Receipt, MapPin, Wifi, WifiOff, Loader2, PieChart as PieChartIcon, Home as HomeIcon, Settings, Users, Trash2, Database, Moon, Sun } from "lucide-react";
 import { useExchangeRates } from "@/hooks/useExchangeRates";
@@ -17,36 +18,48 @@ interface Expense {
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#A28DFF', '#FF6B6B'];
 
+const DEMO_EXPENSES: Expense[] = [
+  { place: "도톤보리 이치란 라멘", amount: 980, currency: "JPY", category: "식비" },
+  { place: "오사카 숙소 (2박)", amount: 85000, currency: "KRW", category: "숙박" },
+  { place: "간사이 공항 리무진버스", amount: 1800, currency: "JPY", category: "교통" },
+  { place: "유니버설 스튜디오 입장권", amount: 9800, currency: "JPY", category: "관광" },
+  { place: "편의점 간식", amount: 1200, currency: "JPY", category: "식비" },
+  { place: "타코야키 노점", amount: 600, currency: "JPY", category: "식비" },
+];
+
+const PENDING_KEY = 'smart_travel_pending_analysis';
+const PENDING_MAX_AGE_MS = 5 * 60 * 1000;
+
+interface InterruptedAnalysis {
+  kind: 'text' | 'image';
+  text: string;
+}
+
+// 분석 도중 앱이 닫혔다면 5분 안에 다시 열었을 때 이어서 할 수 있게 한다.
+function readInterruptedAnalysis(): InterruptedAnalysis | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PENDING_KEY) ?? 'null');
+    if (!saved || !(Date.now() - saved.startedAt < PENDING_MAX_AGE_MS)) return null;
+    if (saved.text) return { kind: 'text', text: String(saved.text) };
+    return saved.hasImage ? { kind: 'image', text: '' } : null;
+  } catch {
+    return null;
+  }
+}
+
 function HomeContent() {
   const { loading: ratesLoading, error: ratesError, isOffline, convertToKRW } = useExchangeRates();
   
   const [activeTab, setActiveTab] = useState<'home' | 'stats' | 'settings'>('home');
-  const [peopleCount, setPeopleCount] = useState<number>(1);
+  const isDemo = useSearchParams().get('demo') === 'true';
+  const [peopleCount, setPeopleCount] = useState<number>(isDemo ? 3 : 1);
 
-  const [darkMode, setDarkMode] = useState(false);
-  const [pendingRetry, setPendingRetry] = useState<string | null>(null);
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('travel_dark_mode') === 'true');
+  const [interrupted] = useState(readInterruptedAnalysis);
+  const [pendingRetry, setPendingRetry] = useState<InterruptedAnalysis['kind'] | null>(interrupted?.kind ?? null);
 
   useEffect(() => {
-    const stored = localStorage.getItem('travel_dark_mode');
-    if (stored === 'true') setDarkMode(true);
-
-    // 이전 분석이 중단됐는지 확인
-    const pending = localStorage.getItem('smart_travel_pending_analysis');
-    if (pending) {
-      try {
-        const { text: savedText, hasImage, startedAt } = JSON.parse(pending);
-        const age = Date.now() - startedAt;
-        if (age < 5 * 60 * 1000) { // 5분 이내
-          if (savedText) {
-            setText(savedText);
-            setPendingRetry('text');
-          } else if (hasImage) {
-            setPendingRetry('image');
-          }
-        }
-      } catch {}
-      localStorage.removeItem('smart_travel_pending_analysis');
-    }
+    localStorage.removeItem(PENDING_KEY);
   }, []);
 
   useEffect(() => {
@@ -54,30 +67,13 @@ function HomeContent() {
     localStorage.setItem('travel_dark_mode', String(darkMode));
   }, [darkMode]);
 
-  const [text, setText] = useState("");
+  const [text, setText] = useState(interrupted?.text ?? "");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const searchParams = useSearchParams();
-  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>(isDemo ? DEMO_EXPENSES : []);
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (searchParams.get('demo') === 'true') {
-      setExpenses([
-        { place: "도톤보리 이치란 라멘", amount: 980, currency: "JPY", category: "식비" },
-        { place: "오사카 숙소 (2박)", amount: 85000, currency: "KRW", category: "숙박" },
-        { place: "간사이 공항 리무진버스", amount: 1800, currency: "JPY", category: "교통" },
-        { place: "유니버설 스튜디오 입장권", amount: 9800, currency: "JPY", category: "관광" },
-        { place: "편의점 간식", amount: 1200, currency: "JPY", category: "식비" },
-        { place: "타코야키 노점", amount: 600, currency: "JPY", category: "식비" },
-      ]);
-      setPeopleCount(3);
-    }
-  }, [searchParams]);
-  
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const PENDING_KEY = 'smart_travel_pending_analysis';
 
   const handleAnalyze = async (analyzeText: string, analyzeImage?: string) => {
     if (!analyzeText.trim() && !analyzeImage) return;
@@ -118,8 +114,8 @@ function HomeContent() {
       }
 
       setText("");
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "분석 중 오류가 발생했습니다.");
     } finally {
       setIsAnalyzing(false);
       localStorage.removeItem(PENDING_KEY);
@@ -393,7 +389,7 @@ function HomeContent() {
                         ))}
                       </Pie>
                       <Tooltip 
-                        formatter={(value: any) => `${Math.round(Number(value || 0)).toLocaleString()}원`}
+                        formatter={(value) => `${Math.round(Number(value || 0)).toLocaleString()}원`}
                       />
                       <Legend />
                     </PieChart>
@@ -504,10 +500,7 @@ function HomeContent() {
   );
 }
 
-export default function Home() {
-  return (
-    <Suspense>
-      <HomeContent />
-    </Suspense>
-  );
-}
+// 첫 화면이 localStorage와 주소의 ?demo 값으로 정해지므로 브라우저에서만 그린다.
+const Home = dynamic(() => Promise.resolve(HomeContent), { ssr: false });
+
+export default Home;
