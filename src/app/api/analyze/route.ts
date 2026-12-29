@@ -1,3 +1,4 @@
+import { isReceiptData } from '../../../lib/travel-validation';
 import { acquirePaidAi, readPaidJson, PaidAiError } from '../../../lib/paid-ai';
 import { corsHeaders } from '../../../lib/cors';
 import { NextResponse } from 'next/server';
@@ -115,11 +116,15 @@ export async function POST(req: Request) {
     const jsonMatch = responseText.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
     const cleanedText = jsonMatch ? jsonMatch[1].trim() : responseText.trim();
 
-    let parsedData = [];
+    let parsedData: unknown;
     try {
       parsedData = JSON.parse(cleanedText);
     } catch {
       throw new Error("AI 응답을 처리할 수 없습니다.");
+    }
+
+    if (!isReceiptData(parsedData)) {
+      return NextResponse.json({ error: 'AI 응답 형식이 올바르지 않습니다.' }, { status: 502, headers: cors });
     }
 
     return NextResponse.json({ data: parsedData }, {

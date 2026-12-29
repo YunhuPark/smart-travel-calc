@@ -1,3 +1,4 @@
+import { isExchangeRates, isPositiveFinite, isTimestamp } from '../../../lib/travel-validation';
 import { acquirePaidAi, PaidAiError } from '../../../lib/paid-ai';
 import { corsHeaders } from '../../../lib/cors';
 import { NextResponse } from 'next/server';
@@ -50,7 +51,8 @@ export async function POST(req: Request) {
     const jsonMatch = text.match(/\{[\s\S]*?\}/);
     if (!jsonMatch) throw new Error('JSON 파싱 실패: ' + text);
 
-    const rates: Record<string, number> = JSON.parse(jsonMatch[0]);
+    const rates: unknown = JSON.parse(jsonMatch[0]);
+    if (!isExchangeRates(rates)) throw new Error('Invalid AI rates');
     cache = { rates, fetchedAt: Date.now() };
 
     return NextResponse.json({ rates, source: 'live', fetchedAt: cache.fetchedAt }, { headers: cors });
@@ -72,14 +74,19 @@ async function freeRates(cors: Record<string, string>) {
   const res = await fetch('https://open.er-api.com/v6/latest/KRW', { signal: AbortSignal.timeout(5000) });
   if (!res.ok) throw new Error('Rates service unavailable');
   const data = await res.json();
-  if (!data.rates || typeof data.rates !== 'object') throw new Error('Invalid rates');
+  if (!data || !data.rates || typeof data.rates !== 'object' || Array.isArray(data.rates)) throw new Error('Invalid rates');
   const converted: Record<string, number> = {};
   for (const [currency, value] of Object.entries(data.rates)) {
     if (/^[A-Z]{3}$/.test(currency) && typeof value === 'number' && Number.isFinite(value) && value > 0) {
-      converted[currency] = parseFloat((1 / value).toFixed(4));
+      const rate = parseFloat((1 / value).toFixed(4));
+      if (isPositiveFinite(rate)) converted[currency] = rate;
     }
   }
   if (!Object.keys(converted).length) throw new Error('Empty rates');
-  cache = { rates: converted, fetchedAt: Date.now() };
+  const fetchedAt = data.time_last_update_unix === undefined ? Date.now() : data.time_last_update_unix * 1000;
+  if (!isTimestamp(fetchedAt) || (data.time_last_update_unix !== undefined && typeof data.time_last_update_unix !== 'number')) {
+    throw new Error('Invalid rates timestamp');
+  }
+  cache = { rates: converted, fetchedAt };
   return NextResponse.json({ rates: converted, source: 'fallback', fetchedAt: cache.fetchedAt }, { headers: cors });
 }
