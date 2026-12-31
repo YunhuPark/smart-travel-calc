@@ -15,6 +15,52 @@ function route(file, reply, freeReply = { rates: { USD: 0.001 } }) {
 }
 const request = () => new Request('https://example.test/api', { method: 'POST', body: JSON.stringify({ text: 'receipt' }) });
 
+function freeRoute(transport) {
+  class NoPaidProvider { getGenerativeModel() { throw new Error('Paid AI must not run'); } }
+  return load(path.resolve(__dirname, '../src/app/api/exchange-rate/route.ts'),
+    { PAID_AI_ENABLED: 'false' }, NoPaidProvider, transport);
+}
+
+test('default free mode reuses fresh validated cache without another upstream request', async () => {
+  let calls = 0;
+  const seconds = Math.floor(Date.now() / 1000);
+  const r = freeRoute(async () => {
+    calls++;
+    return Response.json({ rates: { USD: 0.001 }, time_last_update_unix: seconds });
+  });
+  const first = await (await r.POST(request())).json();
+  const second = await (await r.POST(request())).json();
+  assert.equal(first.source, 'fallback');
+  assert.equal(second.source, 'cache');
+  assert.equal(calls, 1);
+  assert.equal(second.fetchedAt, seconds * 1000);
+});
+
+test('default free mode retains expired data time when provider subsequently fails', async () => {
+  const seconds = Math.floor(Date.now() / 1000) - 7200;
+  let calls = 0;
+  const r = freeRoute(async () => {
+    if (++calls > 1) throw new Error('Synthetic upstream outage');
+    return Response.json({ rates: { USD: 0.001 }, time_last_update_unix: seconds });
+  });
+  const first = await (await r.POST(request())).json();
+  const response = await r.POST(request());
+  assert.equal(response.status, 200);
+  const stale = await response.json();
+  assert.equal(stale.source, 'stale');
+  assert.equal(stale.fetchedAt, seconds * 1000);
+  assert.deepEqual(stale.rates, first.rates);
+});
+
+test('default free mode without a usable cache keeps provider errors unavailable', async () => {
+  for (const transport of [async () => { throw new Error('Synthetic outage'); },
+    async () => Response.json({ rates: { USD: 0 } })]) {
+    const response = await freeRoute(transport).POST(request());
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).rates, undefined);
+  }
+});
+
 for (const rates of [null, [], {}, { USD: 0 }, { USD: -1 }, { USD: '1300' }, { USD: Infinity }, { usd: 1 }]) {
   test(`invalid rates rejected: ${JSON.stringify(rates)}`, () => assert.equal(validation.isExchangeRates(rates), false));
 }
