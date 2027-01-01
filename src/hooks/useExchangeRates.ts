@@ -1,4 +1,5 @@
 "use client";
+import { convertAmountToKRW, isExchangeRates, isRateCache, isTimestamp } from '../lib/travel-validation';
 import { aiHeaders } from '../lib/ai-session';
 
 import { useState, useEffect } from "react";
@@ -8,11 +9,6 @@ const CACHE_TTL = 30 * 60 * 1000; // 30 minutes
 
 export interface ExchangeRates {
   [currencyCode: string]: number;
-}
-
-interface CachedData {
-  rates: ExchangeRates;
-  timestamp: number;
 }
 
 export function useExchangeRates() {
@@ -27,12 +23,13 @@ export function useExchangeRates() {
       setError(null);
       setIsOffline(false);
 
-      const cachedString = localStorage.getItem(CACHE_KEY);
       let hasValidCache = false;
 
-      if (cachedString) {
-        try {
-          const cachedData: CachedData = JSON.parse(cachedString);
+      try {
+        const cachedString = localStorage.getItem(CACHE_KEY);
+        if (cachedString) {
+          const cachedData: unknown = JSON.parse(cachedString);
+          if (!isRateCache(cachedData)) throw new Error('Invalid cached rates');
           if (Date.now() - cachedData.timestamp < CACHE_TTL) {
             setRates(cachedData.rates);
             setLoading(false);
@@ -41,9 +38,9 @@ export function useExchangeRates() {
             setRates(cachedData.rates); // stale-while-revalidate
             hasValidCache = true;
           }
-        } catch (e) {
-          console.error("캐시 파싱 실패", e);
         }
+      } catch (e) {
+        console.error("캐시 파싱 실패", e);
       }
 
       try {
@@ -52,12 +49,17 @@ export function useExchangeRates() {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
         const data = await response.json();
-        if (data.rates) {
+        if (data && isExchangeRates(data.rates) && isTimestamp(data.fetchedAt)) {
           setRates(data.rates);
-          localStorage.setItem(CACHE_KEY, JSON.stringify({
-            rates: data.rates,
-            timestamp: Date.now(),
-          }));
+          setIsOffline(data.source === 'stale' || Date.now() - data.fetchedAt >= CACHE_TTL);
+          try {
+            localStorage.setItem(CACHE_KEY, JSON.stringify({
+              rates: data.rates,
+              timestamp: data.fetchedAt,
+            }));
+          } catch (e) {
+            console.error("캐시 저장 실패", e);
+          }
         } else {
           throw new Error("응답 형식 오류");
         }
@@ -79,9 +81,7 @@ export function useExchangeRates() {
 
   // rates 형식: { JPY: 9.81, USD: 1370, ... } — 1단위 외화 = KRW
   const convertToKRW = (amount: number, currencyCode: string): number | null => {
-    if (currencyCode === 'KRW') return Math.round(amount);
-    if (!rates || rates[currencyCode] === undefined) return null;
-    return Math.round(amount * rates[currencyCode]);
+    return convertAmountToKRW(amount, currencyCode, rates);
   };
 
   return { rates, loading, error, isOffline, convertToKRW };
